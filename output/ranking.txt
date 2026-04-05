@@ -1,0 +1,5 @@
+valzera2;750
+valzera;500
+tes;410
+Teste;280
+fanaticos;250
