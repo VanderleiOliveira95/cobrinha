@@ -69,11 +69,11 @@ int dy[4] = { 0,  0, 1, -1 };
 #define SYM_BALL_BLACK  "\xF0\x9F\x94\x98"
 
 /* Frutas */
-#define SYM_APPLE       "\xF0\x9F\x8D\x8E"
-#define SYM_GRAPE       "\xF0\x9F\x8D\x87"
-#define SYM_CHERRY      "\xF0\x9F\x8D\x92"
-#define SYM_STAR        "\xE2\xAD\x90"
-#define SYM_GEM         "\xF0\x9F\x92\x8E"
+#define SYM_BANANA      "\xF0\x9F\x8D\x8C"
+#define SYM_STRAWBERRY  "\xF0\x9F\x8D\x93"
+#define SYM_WATERMELON  "\xF0\x9F\x8D\x89"
+#define SYM_ORANGE      "\xF0\x9F\x8D\x8A"
+#define SYM_LEMON       "\xF0\x9F\x8D\x8B"
 
 /* HUD / efeitos */
 #define SYM_PAUSE       "\xE2\x8F\xB8"
@@ -215,6 +215,7 @@ int level         = 1;
 int speedMs       = INITIAL_SPEED;
 int paused        = 0;
 int gameOver      = 0;
+int lives         = 2;  /* 2 vidas extras = 3 vidas totais */
 int fruitsEaten   = 0;
 int comboCount    = 0;
 int lastComboShow = -1;
@@ -236,6 +237,7 @@ static int lastElapsed  = -1;
 static int lastLevel    = -1;
 static int lastScore    = -1;
 static int lastFruits   = -1;
+static int lastLives    = -1;
 static int lastCombo    = -1;
 
 /* === Modo de jogo e BFS === */
@@ -833,6 +835,7 @@ void draw_side_panel_frame(void) {
     write_at(L + 2, TOP + 7,  C_PANEL_HDR, "SPEED");
     write_at(L + 2, TOP + 9,  C_PANEL_HDR, "TEMPO");
     write_at(L + 2, TOP + 11, C_PANEL_HDR, "RECORDE");
+    write_at(L + 2, TOP + 12, C_PANEL_HDR, "VIDAS");
 
     draw_separator_double(L, TOP + 13, R, C_PANEL);
 
@@ -860,9 +863,9 @@ void draw_side_panel_frame(void) {
     snprintf(fruitline, sizeof(fruitline), "%s FRUTAS", SYM_SNAKE_EAT);
     write_at(L + 2, TOP + 29, C_PANEL_HDR, fruitline);
 
-    write_at(L + 2, TOP + 30, C_PANEL_VAL, "Maca: 10");
-    write_at(L + 2, TOP + 31, C_PANEL_VAL, "Uva: 20");
-    write_at(L + 2, TOP + 32, C_PANEL_VAL, "Cereja: 30");
+    write_at(L + 2, TOP + 30, C_PANEL_VAL, "Banana: 10");
+    write_at(L + 2, TOP + 31, C_PANEL_VAL, "Morango: 20");
+    write_at(L + 2, TOP + 32, C_PANEL_VAL, "Melancia: 30");
 }
 
 const char *speed_icon(void) {
@@ -931,6 +934,13 @@ void update_side_panel(void) {
         write_at(L + 10, TOP + 12, C_BEST, SYM_CROWN);
     else
         write_at(L + 10, TOP + 12, C_RESET, "  ");
+
+    /* Vidas */
+    if (lastLives != lives) {
+        snprintf(buf, sizeof(buf), "%d %s%s%s", lives + 1, SYM_HEART, SYM_HEART, SYM_HEART);
+        write_at(L + 2, TOP + 13, lives == 0 ? C_GAMEOVER : C_PANEL_VAL, buf);
+        lastLives = lives;
+    }
 
     /* Modo */
     if (autoMode) {
@@ -1037,11 +1047,11 @@ static const struct {
     int         color;
     int         rarity;
 } FRUIT_TABLE[] = {
-    { 10, SYM_APPLE,  13, 0 },
-    { 20, SYM_GRAPE,  13, 0 },
-    { 30, SYM_CHERRY, 12, 0 },
-    { 50, SYM_STAR,   14, 1 },
-    { 80, SYM_GEM,    11, 2 },
+    { 10, SYM_BANANA,      13, 0 },
+    { 20, SYM_STRAWBERRY,  13, 0 },
+    { 30, SYM_WATERMELON,  12, 0 },
+    { 50, SYM_ORANGE,      14, 1 },
+    { 80, SYM_LEMON,       11, 2 },
 };
 #define FRUIT_TABLE_LEN 5
 
@@ -1218,12 +1228,14 @@ void init_game(void) {
     speedMs      = INITIAL_SPEED;
     paused       = 0;
     gameOver     = 0;
+    lives        = 2;  /* 2 vidas extras = 3 vidas totais */
     pausedSeconds= 0;
     lastElapsed  = -1;
     lastLevel    = -1;
     lastScore    = -1;
     lastFruits   = -1;
     lastCombo    = -1;
+    lastLives    = -1;
     fruitsEaten  = 0;
     comboCount   = 0;
     bfs_path_len = 0;
@@ -1300,6 +1312,43 @@ Direction bfs_next_direction(void) {
 
 /* ========================= UPDATE ========================= */
 
+
+
+/* Reset cobra quando usa uma vida, sem perder pontos */
+void reset_snake(void) {
+    int mx = WIDTH / 2;
+    int my = (TOP + HEIGHT) / 2;
+
+    /* Limpa cobr antiga do tabuleiro */
+    for (int i = 0; i < snakeLen; i++) {
+        erase_cell(snake[i].x, snake[i].y);
+    }
+
+    /* Reseta cobra ao tamanho inicial */
+    snakeLen = 5;
+    for (int i = 0; i < snakeLen; i++) {
+        snake[i].x = mx - i;
+        snake[i].y = my;
+    }
+
+    dir     = DIR_RIGHT;
+    nextDir = DIR_RIGHT;
+
+    /* Redesenha cobra */
+    for (int i = snakeLen - 1; i >= 0; i--) {
+        if (i == 0)              draw_head(snake[i].x, snake[i].y);
+        else if (i==snakeLen-1)  draw_tail_seg(snake[i].x, snake[i].y);
+        else                     draw_body(snake[i].x, snake[i].y);
+    }
+
+    /* Recalcula BFS */
+    find_nearest_fruit_bfs();
+    draw_bfs_visited_overlay();
+    draw_bfs_path_overlay();
+
+    update_side_panel();
+}
+
 void update_game(void) {
     if (paused || gameOver) return;
 
@@ -1339,13 +1388,23 @@ void update_game(void) {
 
     /* Colisao com paredes */
     if (nx < 1 || nx > WIDTH || ny <= TOP || ny >= HEIGHT) {
-        gameOver = 1;
+        lives--;
+        if (lives < 0) {
+            gameOver = 1;
+        } else {
+            reset_snake();
+        }
         return;
     }
 
     /* Colisao com obstaculos */
     if (is_obstacle(nx, ny)) {
-        gameOver = 1;
+        lives--;
+        if (lives < 0) {
+            gameOver = 1;
+        } else {
+            reset_snake();
+        }
         return;
     }
 
@@ -1353,11 +1412,27 @@ void update_game(void) {
 
     if (fruitIndex == -1) {
         for (int i = 0; i < snakeLen - 1; i++) {
-            if (snake[i].x == nx && snake[i].y == ny) { gameOver = 1; return; }
+            if (snake[i].x == nx && snake[i].y == ny) {
+                lives--;
+                if (lives < 0) {
+                    gameOver = 1;
+                } else {
+                    reset_snake();
+                }
+                return;
+            }
         }
     } else {
         for (int i = 0; i < snakeLen; i++) {
-            if (snake[i].x == nx && snake[i].y == ny) { gameOver = 1; return; }
+            if (snake[i].x == nx && snake[i].y == ny) {
+                lives--;
+                if (lives < 0) {
+                    gameOver = 1;
+                } else {
+                    reset_snake();
+                }
+                return;
+            }
         }
     }
 
